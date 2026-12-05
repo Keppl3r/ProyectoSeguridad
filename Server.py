@@ -1,6 +1,6 @@
 import sys
 from ServidorTCP import ServidorTCP
-from ServidorUDP import servidor_udp
+
 
 
 def menu():
@@ -10,7 +10,6 @@ def menu():
     
     print("\n--- PANEL DE CONTROL DEL SERVIDOR ---")
     print("1. Iniciar Servidor TCP")
-    print("2. Iniciar Servidor UDP")
     print("3. Salir")
     return input("Seleccione una opción: ")
 
@@ -36,15 +35,6 @@ def ejecutar_servidor():
                 print("\n[SISTEMA] Servidor TCP detenido manualmente.")
             except Exception as e:
                 print(f"[ERROR TCP] {e}")
-
-        elif opcion == "2":
-            print(f"\n[SISTEMA] Cambiando a UDP en {HOST}:{PUERTO_UDP}...")
-            try:
-                servidor_udp(host=HOST, puerto=PUERTO_UDP)
-            except KeyboardInterrupt:
-                print("\n[SISTEMA] Servidor UDP detenido manualmente.")
-            except Exception as e:
-                print(f"[ERROR UDP] {e}")
 
         elif opcion == "3":
             print("Saliendo del sistema...")
