@@ -2,8 +2,13 @@
    struct convierte valores a bytes con un formato fijo,
 """
 import struct
-from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric import rsa
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import padding, rsa
+
+RELLENO = padding.OAEP(
+    mgf=padding.MGF1(algorithm=hashes.SHA256()),
+    algorithm=hashes.SHA256(),
+    label=None)
 
 def enviar_bytes(socket, datos):
     """
@@ -71,19 +76,20 @@ def bytes_a_llave(datos):
 
 def enviar_cifrado(socket, texto, llave_publica_destino):
     """
-        Envía un texto. (Por ahora sin cifrar).
+        Cifra el texto con la llave pública del destino y lo envía.
     """
 
-    enviar_bytes(socket, texto.encode())
+    cifrado = llave_publica_destino.encrypt(texto.encode(), RELLENO)
+    enviar_bytes(socket, cifrado)
 
 
 def recibir_cifrado(socket, llave_privada):
     """
-        Recibe un texto. (Por ahora sin cifrar).
+        Recibe un texto cifrado y lo descifra con la llave privada propia.
         Regresa None si la conexión se cerró.
     """
 
     datos = recibir_bytes(socket)
     if datos is None:
         return None
-    return datos.decode()
+    return llave_privada.decrypt(datos, RELLENO).decode()
