@@ -2,6 +2,7 @@ import socket
 import threading
 from datetime import datetime
 from Usuario import Usuario
+from Cifrado import enviar_cifrado, recibir_cifrado
 
 
 class ServidorTCP:
@@ -41,9 +42,8 @@ class ServidorTCP:
                     conexion, direccion = self.servidor.accept()
 
                     if len(self.usuarios) >= 5:
-                        conexion.send(
-                            "Servidor lleno (máximo 5 usuarios).".encode()
-                        )
+                        enviar_cifrado(conexion, "Servidor lleno (máximo 5 usuarios).", None)
+
                         conexion.close()
                         continue
 
@@ -68,8 +68,8 @@ class ServidorTCP:
             Inicializa la conexión con el cliente.
         """
         
-        conexion.send("Ingrese su nombre de usuario: ".encode())
-        nombre = conexion.recv(1024).decode().strip()
+        enviar_cifrado(conexion, "Ingrese su nombre de usuario: ", None)
+        nombre = (recibir_cifrado(conexion, None) or "").strip()
 
         # Validar nombre vacío
         if not nombre:
@@ -78,20 +78,20 @@ class ServidorTCP:
 
         for usuario in self.usuarios:
             if usuario.nombre == nombre:
-                conexion.send("Nombre ya en uso.".encode())
+                enviar_cifrado(conexion, "Nombre ya en uso.", None)
                 conexion.close()
                 return
 
         nuevo_usuario = Usuario(nombre, conexion, direccion)
         self.usuarios.append(nuevo_usuario)
 
-        conexion.send("Bienvenido al chat TCP.".encode())
+        enviar_cifrado(conexion, "Bienvenido al chat TCP.", None)
 
         self.publico(f"{nombre} se ha unido al chat.", None)
 
         while True:
             try:
-                mensaje = conexion.recv(1024).decode()
+                mensaje = recibir_cifrado(conexion, None)
 
                 if not mensaje:
                     break
@@ -103,7 +103,7 @@ class ServidorTCP:
                     partes = mensaje.split(" ", 2)
 
                     if len(partes) < 3:
-                        conexion.send("Formato: /privado usuario mensaje".encode())
+                        enviar_cifrado(conexion, "Formato: /privado usuario mensaje", None)
                         continue
 
                     destinatario = partes[1]
@@ -135,7 +135,7 @@ class ServidorTCP:
 
         for usuario in self.usuarios:
             try:
-                usuario.conexion.send(mensaje_final.encode())
+                enviar_cifrado(usuario.conexion, mensaje_final, None)
             except:
                 pass
 
@@ -149,7 +149,7 @@ class ServidorTCP:
         for usuario in self.usuarios:
             if usuario.nombre == destinatario:
                 mensaje_final = f"[PRIVADO][{fecha}] {remitente}: {mensaje}"
-                usuario.conexion.send(mensaje_final.encode())
+                enviar_cifrado(usuario.conexion, mensaje_final, None)
                 return
 
     def desconectar_usuario(self, nombre):

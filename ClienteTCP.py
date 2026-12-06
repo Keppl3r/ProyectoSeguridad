@@ -1,5 +1,6 @@
 import socket
 import threading
+from Cifrado import enviar_cifrado, recibir_cifrado
 
 HOST = "127.0.0.1"
 PUERTO_TCP = 5000
@@ -8,11 +9,11 @@ PUERTO_TCP = 5000
 def recibir_mensajes(s):
     while True:
         try:
-            data = s.recv(1024)
+            data = recibir_cifrado(s, None)
             if not data:
                 print("\n El servidor se cerró.")
                 break
-            print(data.decode())
+            print(data)
         except ConnectionResetError:
             print("\nSe perdió la conexión con el servidor TCP.")
             break
@@ -34,11 +35,11 @@ except Exception as e:
 
 
 try:
-    print(s.recv(1024).decode(), end="")
+    print(recibir_cifrado(s, None), end="")
     nombre = input()
-    s.send(nombre.encode())
+    enviar_cifrado(s, nombre, None)
 
-    resp = s.recv(1024).decode()
+    resp = recibir_cifrado(s, None) or ""
 except Exception as e:
     print(f"Error al registrar el usuario: {e}")
     s.close()
@@ -69,8 +70,8 @@ while True:
             s.close()
             break
 
-        s.send(texto.encode())
-
+        enviar_cifrado(s, texto, None)
+        
     except KeyboardInterrupt:
         print("\nSaliendo")
         s.close()
