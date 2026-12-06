@@ -3,7 +3,7 @@ class Usuario:
         Clase usuario
     """
     
-    def __init__(self, nombre, conexion, direccion):
+    def __init__(self, nombre, conexion, direccion, llave_publica):
         """
             Constructor de clase para usuario.
         """
@@ -11,3 +11,4 @@ class Usuario:
         self.nombre = nombre
         self.conexion = conexion
         self.direccion = direccion
+        self.llave_publica = llave_publica

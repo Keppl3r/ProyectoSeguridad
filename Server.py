@@ -20,7 +20,6 @@ def ejecutar_servidor():
     
     HOST = "127.0.0.1"
     PUERTO_TCP = 5000
-    PUERTO_UDP = 5001
 
     while True:
         opcion = menu()
