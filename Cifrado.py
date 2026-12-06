@@ -2,6 +2,8 @@
    struct convierte valores a bytes con un formato fijo,
 """
 import struct
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import rsa
 
 def enviar_bytes(socket, datos):
     """
@@ -36,6 +38,35 @@ def recibir_bytes(socket):
         datos += parte
 
     return datos
+
+
+def generar_llaves():
+    """
+        Genera un par de llaves RSA de 4096 bits.
+        Regresa (llave_privada, llave_publica).
+    """
+
+    llave_privada = rsa.generate_private_key(public_exponent=65537, key_size=4096)
+    return llave_privada, llave_privada.public_key()
+
+
+def llave_a_bytes(llave_publica):
+    """
+        Convierte la llave pública a bytes en formato PEM para enviarla.
+    """
+
+    return llave_publica.public_bytes(
+        encoding=serialization.Encoding.PEM,
+        format=serialization.PublicFormat.SubjectPublicKeyInfo,
+    )
+
+
+def bytes_a_llave(datos):
+    """
+        Convierte los bytes PEM recibidos de vuelta en una llave pública.
+    """
+
+    return serialization.load_pem_public_key(datos)
 
 
 def enviar_cifrado(socket, texto, llave_publica_destino):
