@@ -3,7 +3,7 @@ import threading
 from Cifrado import (enviar_bytes, recibir_bytes, 
                      generar_llaves, llave_a_bytes, 
                      bytes_a_llave, enviar_cifrado, recibir_cifrado)
-
+from Validacion import sanitizar, validar_usuario, validar_contrasena, validar_mensaje
 
 HOST = "127.0.0.1"
 PUERTO_TCP = 5000
@@ -43,22 +43,56 @@ try:
     llave_servidor = bytes_a_llave(recibir_bytes(s))
     enviar_bytes(s, llave_a_bytes(llave_publica))
 
-    print(recibir_cifrado(s, llave_privada), end="")
-    nombre = input()
-    enviar_cifrado(s, nombre, llave_servidor)
+    # [SECCIÓN 4]: Si el servidor envía aviso de "Servidor lleno" tras el intercambio de llaves,
+    # manejar aquí la lectura inicial y cerrar el cliente antes de mostrar el menú.
 
-    resp = recibir_cifrado(s, llave_privada) or ""
+    # --- INICIO SECCIÓN 1 Y 2: Menú de Autenticación y Validación ---
+    while True:
+        print("\n--- AUTENTICACIÓN ---")
+        print("1. Registrarse")
+        print("2. Iniciar sesión")
+        print("3. Salir")
+        opcion = input("Seleccione una opción: ").strip()
+
+        if opcion == "3":
+            print("Saliendo...")
+            s.close()
+            exit()
+
+        if opcion not in ("1", "2"):
+            print("Opción no válida.")
+            continue
+
+        usuario = sanitizar(input("Usuario: "))
+        contrasena = input("Contraseña: ")
+
+        valido_u, msg_u = validar_usuario(usuario)
+        if not valido_u:
+            print(f"[!] {msg_u}")
+            continue
+
+        valido_p, msg_p = validar_contrasena(contrasena)
+        if not valido_p:
+            print(f"[!] {msg_p}")
+            continue
+
+        comando = "/registro" if opcion == "1" else "/login"
+        enviar_cifrado(s, f"{comando} {usuario} {contrasena}", llave_servidor)
+
+        resp = recibir_cifrado(s, llave_privada)
+        if not resp:
+            print("El servidor cerró la conexión.")
+            s.close()
+            exit()
+
+        print(resp)
+        if resp.startswith("OK:") and opcion == "2":
+            break
+    # --- FIN SECCIÓN 1 Y 2 ---
 except Exception as e:
-    print(f"Error al registrar el usuario: {e}")
+    print(f"Error en la autenticación: {e}")
     s.close()
     exit()
-
-if "uso" in resp or "lleno" in resp:
-    print(resp)
-    s.close()
-    exit()
-
-print(resp)
 
 hilo = threading.Thread(target=recibir_mensajes, args=(s, llave_privada))
 hilo.daemon = True
@@ -77,6 +111,17 @@ while True:
             print("Desconectando")
             s.close()
             break
+
+        # --- SECCIÓN 2: Validar y sanitizar antes de enviar ---
+        valido_m, msg_m = validar_mensaje(texto)
+        if not valido_m:
+            print(f"[!] {msg_m}")
+            continue
+
+        texto = sanitizar(texto)
+        if not texto:
+            continue
+        # ---------------------------------------------------
 
         enviar_cifrado(s, texto, llave_servidor)
 
