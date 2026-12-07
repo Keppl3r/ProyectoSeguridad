@@ -83,6 +83,8 @@ class ServidorTCP:
                 conexion.close()
                 return
 
+        enviar_cifrado(conexion, "OK_CONEXION", llave_cliente)
+
         # Autenticación y Validación 
         nombre = None
         while True:
@@ -121,3 +123,144 @@ class ServidorTCP:
                 if not verificar_credenciales(usuario_in, pass_in):
                     # Registrar WARNING de login fallido
                     enviar_cifrado(conexion, "ERROR: Credenciales inválidas.", llave_cliente)
+                    continue
+
+                # volver a checar el limite antes de meter al usuario
+                with self.lock:
+                    if len(self.usuarios) >= 5:
+                        enviar_cifrado(conexion, "Servidor lleno (máximo 5 usuarios).", llave_cliente)
+                        conexion.close()
+                        return
+
+                    if any(u.nombre == usuario_in for u in self.usuarios):
+                        # Registrar WARNING de sesión duplicada
+                        enviar_cifrado(conexion, "ERROR: El usuario ya tiene una sesión activa.", llave_cliente)
+                        continue
+
+                    nombre = usuario_in
+                    nuevo_usuario = Usuario(nombre, conexion, direccion, llave_cliente)
+                    self.usuarios.append(nuevo_usuario)
+
+                # Registrar INFO de login correcto
+                enviar_cifrado(conexion, "OK: Bienvenido al chat TCP.", llave_cliente)
+                break
+
+
+        self.publico(f"{nombre} se ha unido al chat.", None)
+
+        while True:
+            try:
+                mensaje = recibir_cifrado(conexion, self.llave_privada)
+
+                if not mensaje:
+                    break
+
+                if mensaje == "/salir":
+                    break
+                
+                # Validar y sanitizar mensajes
+                valido_m, msg_m = validar_mensaje(mensaje)
+                if not valido_m:
+                    # Registrar WARNING por mensaje rechazado
+                    enviar_cifrado(conexion, f"ERROR: {msg_m}", llave_cliente)
+                    continue
+
+                mensaje = sanitizar(mensaje)
+                if not mensaje:
+                    continue
+                
+                if mensaje.startswith("/privado"):
+                    partes = mensaje.split(" ", 2)
+
+                    if len(partes) < 3:
+                        enviar_cifrado(conexion, "Formato: /privado usuario mensaje", llave_cliente)
+                        continue
+
+                    destinatario = partes[1]
+                    contenido = partes[2]
+
+                    self.enviar_privado(nombre, destinatario, contenido)
+
+                else:
+                    self.publico(mensaje, nombre)
+
+            except:
+                break
+
+        self.desconectar_usuario(nombre)
+
+    def publico(self, mensaje, remitente):
+        """
+            Encargado de manejar el mensaje público
+        """
+        
+        fecha = datetime.now().strftime("%d/%m/%Y %H:%M:%S")
+
+        if remitente:
+            mensaje_final = f"[{fecha}] {remitente}: {mensaje}"
+        else:
+            mensaje_final = f"[{fecha}] {mensaje}"
+
+        print(mensaje_final)
+
+        with self.lock:
+            usuarios_copia = list(self.usuarios)
+
+        for usuario in usuarios_copia:
+            try:
+                enviar_cifrado(usuario.conexion, mensaje_final, usuario.llave_publica)
+            except:
+                pass
+
+    def enviar_privado(self, remitente, destinatario, mensaje):
+        """
+            Encargado de envar lo mensajes privados.
+        """
+        
+        fecha = datetime.now().strftime("%d/%m/%Y %H:%M:%S")
+
+        for usuario in self.usuarios:
+            if usuario.nombre == destinatario:
+                mensaje_final = f"[PRIVADO][{fecha}] {remitente}: {mensaje}"
+                enviar_cifrado(usuario.conexion, mensaje_final, usuario.llave_publica)
+                return
+
+    def desconectar_usuario(self, nombre):
+        """
+            Finaliza la conexión con el usuario dado
+        """
+        
+        desconectado = False
+        # quitar al usuario para liberar su lugar
+        with self.lock:
+            for i in range(len(self.usuarios)):
+                if self.usuarios[i].nombre == nombre:
+                    try:
+                        self.usuarios[i].conexion.close()
+                    except:
+                        pass
+                    del self.usuarios[i]
+                    desconectado = True
+                    break
+
+        if desconectado:
+            self.publico(f"{nombre} salió del chat.", None)
+        
+    def detener(self):
+        self.ejecutando = False
+        with self.lock:
+            for u in self.usuarios:
+                try:
+                    u.conexion.close()
+                except:
+                    pass
+            self.usuarios.clear()
+        self.servidor.close()
+        print("[TCP] Socket cerrado.")    
+            
+if __name__ == "__main__":
+    try:
+        servidor = ServidorTCP("127.0.0.1", 5000)
+        servidor.iniciar()
+    except KeyboardInterrupt:
+        print("\nServidor TCP detenido.")
