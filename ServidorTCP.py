@@ -5,6 +5,8 @@ from Usuario import Usuario
 from Cifrado import (enviar_bytes, recibir_bytes, 
                      generar_llaves, llave_a_bytes, 
                      bytes_a_llave, enviar_cifrado, recibir_cifrado)
+from Autenticacion import registrar_usuario, verificar_credenciales
+from Validacion import sanitizar, validar_usuario, validar_contrasena, validar_mensaje
 
 
 class ServidorTCP:
@@ -78,25 +80,59 @@ class ServidorTCP:
             conexion.close()
             return
 
-        enviar_cifrado(conexion, "Ingrese su nombre de usuario: ", llave_cliente)
-        nombre = (recibir_cifrado(conexion, self.llave_privada) or "").strip()
-
-
-        # Validar nombre vacío
-        if not nombre:
-            conexion.close()
-            return
-
-        for usuario in self.usuarios:
-            if usuario.nombre == nombre:
-                enviar_cifrado(conexion, "Nombre ya en uso.", llave_cliente)
+        # --- INICIO SECCIÓN 1 Y 2: Autenticación y Validación ---
+        nombre = None
+        while True:
+            solicitud = recibir_cifrado(conexion, self.llave_privada)
+            if not solicitud:
                 conexion.close()
                 return
 
-        nuevo_usuario = Usuario(nombre, conexion, direccion, llave_cliente)
-        self.usuarios.append(nuevo_usuario)
+            solicitud = sanitizar(solicitud)
+            partes = solicitud.split(" ")
 
-        enviar_cifrado(conexion, "Bienvenido al chat TCP.", llave_cliente)
+            if len(partes) != 3 or partes[0] not in ("/registro", "/login"):
+                # [SECCIÓN 3 - BITÁCORA]: Registrar WARNING por formato inválido
+                enviar_cifrado(conexion, "ERROR: Solicitud no válida.", llave_cliente)
+                continue
+
+            comando, usuario_in, pass_in = partes[0], partes[1], partes[2]
+
+            valido_u, msg_u = validar_usuario(usuario_in)
+            valido_p, msg_p = validar_contrasena(pass_in)
+            if not valido_u or not valido_p:
+                # [SECCIÓN 3 - BITÁCORA]: Registrar WARNING por entrada rechazada en validación
+                detalle = msg_u if not valido_u else msg_p
+                enviar_cifrado(conexion, f"ERROR: {detalle}", llave_cliente)
+                continue
+
+            if comando == "/registro":
+                if registrar_usuario(usuario_in, pass_in):
+                    # [SECCIÓN 3 - BITÁCORA]: Registrar INFO de registro aceptado
+                    enviar_cifrado(conexion, "OK: Registro exitoso. Ahora inicia sesión.", llave_cliente)
+                else:
+                    # [SECCIÓN 3 - BITÁCORA]: Registrar WARNING de registro rechazado
+                    enviar_cifrado(conexion, "ERROR: No se pudo completar el registro.", llave_cliente)
+
+            elif comando == "/login":
+                if not verificar_credenciales(usuario_in, pass_in):
+                    # [SECCIÓN 3 - BITÁCORA]: Registrar WARNING de login fallido
+                    enviar_cifrado(conexion, "ERROR: Credenciales inválidas.", llave_cliente)
+                    continue
+
+                # [SECCIÓN 4 - LOCK]: Proteger lectura/escritura de self.usuarios y revalidar límite de 5 aquí
+                if any(u.nombre == usuario_in for u in self.usuarios):
+                    # [SECCIÓN 3 - BITÁCORA]: Registrar WARNING de sesión duplicada
+                    enviar_cifrado(conexion, "ERROR: El usuario ya tiene una sesión activa.", llave_cliente)
+                    continue
+
+                nombre = usuario_in
+                nuevo_usuario = Usuario(nombre, conexion, direccion, llave_cliente)
+                self.usuarios.append(nuevo_usuario)
+                # [SECCIÓN 3 - BITÁCORA]: Registrar INFO de login correcto
+                enviar_cifrado(conexion, "OK: Bienvenido al chat TCP.", llave_cliente)
+                break
+        # --- FIN SECCIÓN 1 Y 2 ---
 
         self.publico(f"{nombre} se ha unido al chat.", None)
 
@@ -109,7 +145,19 @@ class ServidorTCP:
 
                 if mensaje == "/salir":
                     break
+                
+                # --- SECCIÓN 2: Validar y sanitizar mensajes ---
+                valido_m, msg_m = validar_mensaje(mensaje)
+                if not valido_m:
+                    # [SECCIÓN 3 - BITÁCORA]: Registrar WARNING por mensaje rechazado
+                    enviar_cifrado(conexion, f"ERROR: {msg_m}", llave_cliente)
+                    continue
 
+                mensaje = sanitizar(mensaje)
+                if not mensaje:
+                    continue
+                # ---------------------------------------------
+                
                 if mensaje.startswith("/privado"):
                     partes = mensaje.split(" ", 2)
 
