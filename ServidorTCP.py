@@ -172,7 +172,7 @@ class ServidorTCP:
                 if mensaje.startswith("/privado"):
                     partes = mensaje.split(" ", 2)
 
-                    if len(partes) < 3:
+                    if len(partes) < 3 or not partes[2].strip():
                         enviar_cifrado(conexion, "Formato: /privado usuario mensaje", llave_cliente)
                         continue
 
@@ -218,12 +218,39 @@ class ServidorTCP:
         """
         
         fecha = datetime.now().strftime("%d/%m/%Y %H:%M:%S")
+        usuario_dest = None
+        usuario_rem = None
 
-        for usuario in self.usuarios:
-            if usuario.nombre == destinatario:
-                mensaje_final = f"[PRIVADO][{fecha}] {remitente}: {mensaje}"
-                enviar_cifrado(usuario.conexion, mensaje_final, usuario.llave_publica)
-                return
+        # buscar remitente y destinatario en la lista activa
+        with self.lock:
+            for usuario in self.usuarios:
+                if usuario.nombre == destinatario:
+                    usuario_dest = usuario
+                if usuario.nombre == remitente:
+                    usuario_rem = usuario
+
+        if usuario_dest is None:
+            if usuario_rem:
+                aviso = "ERROR: El usuario destinatario no está conectado."
+                try:
+                    enviar_cifrado(usuario_rem.conexion, aviso, usuario_rem.llave_publica)
+                except:
+                    pass
+            return
+
+        mensaje_dest = f"[PRIVADO][{fecha}] {remitente}: {mensaje}"
+        try:
+            enviar_cifrado(usuario_dest.conexion, mensaje_dest, usuario_dest.llave_publica)
+        except:
+            pass
+
+        # mandar copia de confirmacion al que envio el privado
+        if usuario_rem and usuario_rem.nombre != usuario_dest.nombre:
+            mensaje_rem = f"[PRIVADO para {destinatario}][{fecha}] {remitente}: {mensaje}"
+            try:
+                enviar_cifrado(usuario_rem.conexion, mensaje_rem, usuario_rem.llave_publica)
+            except:
+                pass
 
     def desconectar_usuario(self, nombre):
         """

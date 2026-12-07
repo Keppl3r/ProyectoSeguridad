@@ -111,7 +111,7 @@ hilo = threading.Thread(target=recibir_mensajes, args=(s, llave_privada))
 hilo.daemon = True
 hilo.start()
 
-print("Comandos: /privado, /salir\n")
+print("Comandos: /privado usuario mensaje, /salir\n")
 
 while True:
     try:
