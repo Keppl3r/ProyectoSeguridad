@@ -7,6 +7,7 @@ from Cifrado import (enviar_bytes, recibir_bytes,
                      bytes_a_llave, enviar_cifrado, recibir_cifrado)
 from Autenticacion import registrar_usuario, verificar_credenciales
 from Validacion import sanitizar, validar_usuario, validar_contrasena, validar_mensaje
+from Bitacora import configurar_bitacora
 
 
 class ServidorTCP:
@@ -25,6 +26,7 @@ class ServidorTCP:
         self.ejecutando = True
         self.llave_privada, self.llave_publica = generar_llaves()
         self.lock = threading.Lock()  # evita choques entre hilos con la lista de usuarios
+        self.bitacora = configurar_bitacora()
 
     def iniciar(self):
         """
@@ -36,6 +38,7 @@ class ServidorTCP:
         self.servidor.settimeout(1.0)
 
         print(f"Servidor TCP escuchando en {self.host}:{self.puerto}")
+        self.bitacora.info(f"Servidor iniciado | - | {self.host}:{self.puerto}")
 
         print("Presiona Ctrl+C para volver al menú principal.")
 
@@ -68,6 +71,9 @@ class ServidorTCP:
             Inicializa la conexión con el cliente.
         """
         
+        ip = f"{direccion[0]}:{direccion[1]}"
+        self.bitacora.info(f"Conexión entrante | - | {ip}")
+
         #intercambio de llaves
         enviar_bytes(conexion, llave_a_bytes(self.llave_publica))
         datos = recibir_bytes(conexion)
@@ -79,6 +85,7 @@ class ServidorTCP:
         # validar maximo 5 conectados al entrar
         with self.lock:
             if len(self.usuarios) >= 5:
+                self.bitacora.warning(f"Rechazado por límite de 5 | - | {ip}")
                 enviar_cifrado(conexion, "Servidor lleno (máximo 5 usuarios).", llave_cliente)
                 conexion.close()
                 return
@@ -97,7 +104,7 @@ class ServidorTCP:
             partes = solicitud.split(" ")
 
             if len(partes) != 3 or partes[0] not in ("/registro", "/login"):
-                # Registrar WARNING por formato inválido
+                self.bitacora.warning(f"Solicitud no válida | - | {ip}")
                 enviar_cifrado(conexion, "ERROR: Solicitud no válida.", llave_cliente)
                 continue
 
@@ -106,34 +113,35 @@ class ServidorTCP:
             valido_u, msg_u = validar_usuario(usuario_in)
             valido_p, msg_p = validar_contrasena(pass_in)
             if not valido_u or not valido_p:
-                # Registrar WARNING por entrada rechazada en validación
+                self.bitacora.warning(f"Entrada rechazada en validación | {usuario_in} | {ip}")
                 detalle = msg_u if not valido_u else msg_p
                 enviar_cifrado(conexion, f"ERROR: {detalle}", llave_cliente)
                 continue
 
             if comando == "/registro":
                 if registrar_usuario(usuario_in, pass_in):
-                    # Registrar INFO de registro aceptado
+                    self.bitacora.info(f"Registro aceptado | {usuario_in} | {ip}")
                     enviar_cifrado(conexion, "OK: Registro exitoso. Ahora inicia sesión.", llave_cliente)
                 else:
-                    # Registrar WARNING de registro rechazado
+                    self.bitacora.warning(f"Registro rechazado, el usuario ya existe | {usuario_in} | {ip}")
                     enviar_cifrado(conexion, "ERROR: No se pudo completar el registro.", llave_cliente)
 
             elif comando == "/login":
                 if not verificar_credenciales(usuario_in, pass_in):
-                    # Registrar WARNING de login fallido
+                    self.bitacora.warning(f"Login fallido | {usuario_in} | {ip}")
                     enviar_cifrado(conexion, "ERROR: Credenciales inválidas.", llave_cliente)
                     continue
 
                 # volver a checar el limite antes de meter al usuario
                 with self.lock:
                     if len(self.usuarios) >= 5:
+                        self.bitacora.warning(f"Rechazado por límite de 5 | {usuario_in} | {ip}")
                         enviar_cifrado(conexion, "Servidor lleno (máximo 5 usuarios).", llave_cliente)
                         conexion.close()
                         return
 
                     if any(u.nombre == usuario_in for u in self.usuarios):
-                        # Registrar WARNING de sesión duplicada
+                        self.bitacora.warning(f"Sesión duplicada | {usuario_in} | {ip}")
                         enviar_cifrado(conexion, "ERROR: El usuario ya tiene una sesión activa.", llave_cliente)
                         continue
 
@@ -141,7 +149,7 @@ class ServidorTCP:
                     nuevo_usuario = Usuario(nombre, conexion, direccion, llave_cliente)
                     self.usuarios.append(nuevo_usuario)
 
-                # Registrar INFO de login correcto
+                self.bitacora.info(f"Login correcto | {nombre} | {ip}")
                 enviar_cifrado(conexion, "OK: Bienvenido al chat TCP.", llave_cliente)
                 break
 
@@ -161,7 +169,7 @@ class ServidorTCP:
                 # Validar y sanitizar mensajes
                 valido_m, msg_m = validar_mensaje(mensaje)
                 if not valido_m:
-                    # Registrar WARNING por mensaje rechazado
+                    self.bitacora.warning(f"Mensaje rechazado en validación | {nombre} | {ip}")
                     enviar_cifrado(conexion, f"ERROR: {msg_m}", llave_cliente)
                     continue
 
@@ -179,14 +187,18 @@ class ServidorTCP:
                     destinatario = partes[1]
                     contenido = partes[2]
 
+                    self.bitacora.info(f"Mensaje privado para {destinatario} | {nombre} | {ip}")
                     self.enviar_privado(nombre, destinatario, contenido)
 
                 else:
+                    self.bitacora.info(f"Mensaje público | {nombre} | {ip}")
                     self.publico(mensaje, nombre)
 
             except:
+                self.bitacora.error(f"Error en la conexión | {nombre} | {ip}")
                 break
 
+        self.bitacora.info(f"Desconexión | {nombre} | {ip}")
         self.desconectar_usuario(nombre)
 
     def publico(self, mensaje, remitente):
@@ -283,6 +295,7 @@ class ServidorTCP:
                     pass
             self.usuarios.clear()
         self.servidor.close()
+        self.bitacora.info(f"Servidor detenido | - | {self.host}:{self.puerto}")
         print("[TCP] Socket cerrado.")    
             
 if __name__ == "__main__":
