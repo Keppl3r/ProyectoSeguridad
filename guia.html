@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proyecto Final Seguridad Informática — Guía del equipo</title>
+<style>
+  body {
+    margin: 0;
+    background: #111318;
+    color: #e4e6eb;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6;
+  }
+  main { max-width: 880px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { font-size: 1.7rem; margin: 0 0 4px; }
+  h2 { font-size: 1.35rem; margin: 44px 0 12px; padding-bottom: 6px; border-bottom: 1px solid #2c303a; }
+  h3 { font-size: 1.12rem; margin: 28px 0 8px; color: #8ab4f8; }
+  .card h3 { margin-top: 0; }
+  h4 { font-size: 0.95rem; margin: 16px 0 4px; color: #c9ccd3; }
+  p, li { color: #d0d3da; }
+  ul, ol { padding-left: 22px; margin: 6px 0; }
+  li { margin: 3px 0; }
+  a { color: #8ab4f8; }
+  code {
+    background: #1f232b; padding: 1px 6px; border-radius: 4px;
+    font-family: ui-monospace, Consolas, monospace; font-size: 0.9em; color: #f0c674;
+  }
+  pre {
+    background: #0b0d11; border: 1px solid #2c303a; border-radius: 6px;
+    padding: 12px 14px; overflow-x: auto; font-size: 0.85rem; line-height: 1.45;
+    color: #d7dae0; font-family: ui-monospace, Consolas, monospace;
+  }
+  pre .arch { color: #7f8794; font-size: 0.8rem; }
+  .sub { color: #9aa0aa; margin: 0; }
+  .card { background: #1a1d24; border: 1px solid #2c303a; border-radius: 8px; padding: 18px 20px; margin: 14px 0; }
+  .card-done { border-left: 4px solid #7ee2a8; }
+  .ok { color: #7ee2a8; font-weight: 600; }
+  .falta { color: #f28b82; font-weight: 600; }
+  .parcial { color: #f0c674; font-weight: 600; }
+  .nota { border-left: 3px solid #f0c674; padding: 6px 12px; background: #1f1d17; border-radius: 0 6px 6px 0; margin: 12px 0; }
+  nav ul { list-style: none; padding: 0; }
+  nav li { display: inline-block; margin: 4px 14px 4px 0; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Proyecto Final — Seguridad Informática</h1>
+<p class="sub">Guía del equipo: contexto, cómo funciona, qué llevamos y qué falta</p>
+
+<nav>
+  <ul>
+    <li><a href="#contexto">1. Contexto</a></li>
+    <li><a href="#funciona">2. Cómo funciona</a></li>
+    <li><a href="#avance">3. Avance</a></li>
+    <li><a href="#falta">4. Secciones del proyecto</a></li>
+  </ul>
+</nav>
+
+<!-- ===================================================== -->
+<h2 id="contexto">1. Contexto</h2>
+
+<p>El proyecto final pide una aplicación de chat en Python con el protocolo TCP. El objetivo es aplicar lo visto sobre comunicación cliente-servidor y sobre mecanismos de seguridad en aplicaciones de red.</p>
+
+<h4>Lo que pide el enunciado</h4>
+<ol>
+  <li>Dos programas: un servidor y un cliente.</li>
+  <li>Registro con un nombre de usuario único, sin duplicados.</li>
+  <li>Máximo 5 clientes conectados al mismo tiempo.</li>
+  <li>Cada mensaje enviado o recibido muestra usuario, contenido, fecha y hora.</li>
+  <li>Mensajes públicos a todos los conectados.</li>
+  <li>Mensajes privados a un usuario, que nadie más ve.</li>
+  <li>Multihilos para atender varias conexiones a la vez.</li>
+  <li>Código organizado en módulos.</li>
+  <li>Comunicación por TCP.</li>
+</ol>
+
+<p>Además, requisitos de seguridad:</p>
+<ul>
+  <li><strong>Autenticación:</strong> inicio de sesión que valide la identidad del usuario.</li>
+  <li><strong>Cifrado:</strong> toda la comunicación entre cliente y servidor cifrada con criptografía asimétrica.</li>
+  <li><strong>Bitácora:</strong> registrar los eventos relevantes en un archivo, con el módulo <code>logging</code>.</li>
+  <li><strong>Validación y sanitización:</strong> de todo dato ingresado, antes de procesarlo.</li>
+  <li><strong>Contraseñas:</strong> guardadas como hash, nunca en texto plano, y sin base de datos.</li>
+</ul>
+
+<h4>Decisiones que ya se tomaron y por qué</h4>
+<ul>
+  <li><strong>RSA puro, sin AES.</strong> El enunciado resalta "criptografía asimétrica". Con AES los mensajes irían cifrados con criptografía simétrica. Se usa RSA de 4096 bits, el tamaño que se usó en la práctica P06.</li>
+  <li><strong>Envío por longitud.</strong> TCP es un flujo de bytes, no de mensajes. Dos envíos pueden llegar pegados o partidos, y un bloque cifrado incompleto no se puede descifrar. Por eso cada mensaje lleva su tamaño adelante.</li>
+  <li><strong>Mensajes de máximo 200 bytes.</strong> RSA de 4096 bits con relleno OAEP solo cifra 446 bytes por bloque, y el servidor le agrega fecha y nombre a cada mensaje.</li>
+  <li><strong>Contraseñas con SHA-256 y sal</strong>, en un archivo <code>usuarios.json</code>. SHA-256 es el que el curso marca como seguro (UC2 Integridad).</li>
+  <li><strong>La bitácora solo la escribe el servidor</strong>, y nunca guarda contraseñas ni el contenido de los mensajes.</li>
+</ul>
+
+<!-- ===================================================== -->
+<h2 id="funciona">2. Cómo funciona el proyecto hoy</h2>
+
+<h4>Archivos</h4>
+<ul>
+  <li><code>Server.py</code>: el menú del servidor; crea un <code>ServidorTCP</code> y lo arranca.</li>
+  <li><code>ServidorTCP.py</code>: acepta conexiones, atiende a cada cliente en su propio hilo, gestiona la autenticación y reparte los mensajes públicos y privados.</li>
+  <li><code>ClienteTCP.py</code>: el programa del cliente. Muestra el menú de registro/inicio de sesión y luego usa un hilo para recibir mensajes mientras el usuario escribe.</li>
+  <li><code>Usuario.py</code>: los datos de cada conectado (nombre, socket, dirección IP/puerto y llave pública).</li>
+  <li><code>Cifrado.py</code>: el envío y la recepción de mensajes completos, las llaves y el cifrado RSA-OAEP.</li>
+  <li><code>Autenticacion.py</code>: registro y verificación de credenciales con sal aleatoria y hash SHA-256 en <code>usuarios.json</code>.</li>
+  <li><code>Validacion.py</code>: validación por lista blanca y sanitización de entradas (usuario, contraseña y mensajes).</li>
+  <li><code>usuarios.json</code>: archivo generado automáticamente por el servidor donde se almacenan los usuarios con su sal y hash en hexadecimal.</li>
+</ul>
+
+<h4>Cómo correrlo</h4>
+<ul>
+  <li>Necesita Python 3 y la librería <code>cryptography</code> (<code>pip install cryptography</code>).</li>
+  <li>En una terminal: <code>Server.py</code> y elegir la opción 1.</li>
+  <li>En otras terminales: <code>ClienteTCP.py</code>, una por cliente.</li>
+  <li>Menú inicial del cliente: <code>1. Registrarse</code>, <code>2. Iniciar sesión</code>, <code>3. Salir</code>.</li>
+  <li>Comandos dentro del chat:
+    <ul>
+      <li>Texto normal: mensaje público.</li>
+      <li><code>/privado usuario mensaje</code>: mensaje privado.</li>
+      <li><code>/salir</code>: salir.</li>
+    </ul>
+  </li>
+</ul>
+
+<h3>2.1 El servidor acepta conexiones, un hilo por cliente</h3>
+<pre><span class="arch">ServidorTCP.py</span>
+        self.servidor.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self.servidor.bind((self.host, self.puerto))
+        self.servidor.listen(5)
+        self.servidor.settimeout(1.0)
+        ...
+        try:
+            while self.ejecutando:
+
+                try:
+                    conexion, direccion = self.servidor.accept()
+
+                    # Crear hilo correctamente
+                    hilo = threading.Thread(
+                        target=self.registrar_cliente,
+                        args=(conexion, direccion)
+                    )
+
+                    hilo.daemon = True
+                    hilo.start()
+                except socket.timeout:
+                    continue</pre>
+<ul>
+  <li><code>bind</code> asocia el socket a la IP y al puerto (127.0.0.1:5000), y <code>listen</code> lo pone a escuchar.</li>
+  <li><code>accept()</code> espera a que alguien se conecte. Regresa la <code>conexion</code> (el socket para hablar con ese cliente) y su <code>direccion</code> (IP y puerto).</li>
+  <li>Por cada cliente se crea un hilo que corre <code>registrar_cliente</code>. Así el servidor sigue aceptando a otros mientras atiende a ese.</li>
+  <li><code>settimeout(1.0)</code> hace que <code>accept()</code> se despierte cada segundo. Por eso Ctrl+C puede detener el servidor.</li>
+  <li>Todos los hilos comparten la lista <code>self.usuarios</code>. Por eso hace falta un Lock (sección 4).</li>
+</ul>
+
+<h3>2.2 Mensajes completos: envío por longitud</h3>
+<p>Cada mensaje viaja así: 4 bytes con el tamaño y luego el contenido. Quien recibe lee primero esos 4 bytes y después exactamente esa cantidad.</p>
+<pre><span class="arch">Cifrado.py</span>
+def enviar_bytes(socket, datos):
+    socket.sendall(struct.pack("!I", len(datos)) + datos)
+
+def recibir_bytes(socket):
+    encabezado = b""
+    while len(encabezado) &lt; 4:
+        parte = socket.recv(4 - len(encabezado))
+        if not parte:
+            return None
+        encabezado += parte
+
+    longitud = struct.unpack("!I", encabezado)[0]
+
+    datos = b""
+    while len(datos) &lt; longitud:
+        parte = socket.recv(longitud - len(datos))
+        if not parte:
+            return None
+        datos += parte
+
+    return datos</pre>
+
+<h3>2.3 Llaves RSA y cifrado</h3>
+<p>Cada parte (el servidor y cada cliente) genera su par de llaves RSA de 4096 bits al iniciar. La regla en todo el código: a quien le envías, cifras con su llave pública (<code>enviar_cifrado</code>); lo que te llega, lo descifras con tu llave privada (<code>recibir_cifrado</code>) usando relleno OAEP con SHA-256.</p>
+
+<h3>2.4 Qué pasa cuando un cliente se conecta (Intercambio de llaves, Validación y Login)</h3>
+<ol>
+  <li>El servidor manda su llave pública con <code>enviar_bytes</code> y recibe la llave pública del cliente.</li>
+  <li>De ahí en adelante toda la comunicación va cifrada con <code>enviar_cifrado</code> y <code>recibir_cifrado</code>.</li>
+  <li>Si ya hay 5 conectados, el servidor avisa "Servidor lleno" y cierra.</li>
+  <li>El cliente muestra el menú de autenticación (<code>1. Registrarse</code>, <code>2. Iniciar sesión</code>, <code>3. Salir</code>), valida el formato localmente con <code>Validacion.py</code> y envía cifrado el comando <code>/registro usuario contraseña</code> o <code>/login usuario contraseña</code>.</li>
+  <li>El servidor sanitiza y vuelve a validar los datos con <code>Validacion.py</code>, verifica o registra en <code>usuarios.json</code> mediante <code>Autenticacion.py</code> y responde con <code>OK: ...</code> o <code>ERROR: ...</code> (sin exponer detalles internos de la arquitectura).</li>
+  <li>Cuando el login es exitoso y el usuario no tiene otra sesión activa, se agrega a <code>self.usuarios</code> y entra al ciclo del chat.</li>
+</ol>
+
+<h3>2.5 Mensajes públicos y privados</h3>
+<p>Dentro del chat, el servidor recibe cada mensaje cifrado, lo valida (máximo 200 bytes UTF-8) y lo sanitiza antes de procesarlo:</p>
+<ul>
+  <li>Si el mensaje empieza con <code>/privado</code>, se parte en 3 (comando, destinatario y contenido), se sanitiza el contenido y se envía solo al destinatario con su llave pública.</li>
+  <li>Si es texto normal, <code>publico()</code> le agrega fecha, hora y remitente, y lo envía cifrado a cada usuario conectado.</li>
+  <li>Si el cliente manda <code>/salir</code> o cierra la conexión, se ejecuta <code>desconectar_usuario(nombre)</code>.</li>
+</ul>
+
+<h3>2.6 Reglas para quien siga</h3>
+<ul>
+  <li><strong>Nunca usar <code>send</code> o <code>recv</code> directo</strong> en el servidor o el cliente. Todo envío va por <code>enviar_cifrado</code> y toda recepción por <code>recibir_cifrado</code>.</li>
+  <li>Los mensajes no deben pasar de 200 bytes.</li>
+  <li>En <code>ServidorTCP.py</code> y <code>ClienteTCP.py</code> ya quedaron comentarios marcados como <code># [SECCIÓN 3 - BITÁCORA]</code> y <code># [SECCIÓN 4 - LOCK]</code> indicando los puntos exactos donde integrar las secciones restantes.</li>
+</ul>
+
+<!-- ===================================================== -->
+<h2 id="avance">3. Avance</h2>
+
+<h4>Lo que ya se hizo</h4>
+<ol>
+  <li><strong>Base y Cifrado (rama kevin):</strong> Arquitectura TCP multihilo modular, envío por longitud, generación e intercambio de llaves RSA-4096 y cifrado OAEP en toda la comunicación.</li>
+  <li><strong>Sección 1 (Autenticación y contraseñas):</strong> Creación de <code>Autenticacion.py</code> con sal aleatoria de 16 bytes, hash SHA-256, comparación segura (<code>hmac.compare_digest</code>), almacenamiento en <code>usuarios.json</code> protegido con Lock, flujo de menú registro/login cifrado y bloqueo de sesiones duplicadas.</li>
+  <li><strong>Sección 2 (Validación y sanitización):</strong> Creación de <code>Validacion.py</code> con lista blanca para usuarios, validación de longitud de contraseñas y límite de 200 bytes UTF-8 en mensajes, sanitización de caracteres de control y doble validación (en cliente y servidor).</li>
+</ol>
+
+<h4>Estado de cada requisito</h4>
+<ul>
+  <li><span class="ok">Listo</span> Arquitectura cliente-servidor</li>
+  <li><span class="ok">Listo</span> Comunicación por TCP</li>
+  <li><span class="ok">Listo</span> Multihilos</li>
+  <li><span class="ok">Listo</span> Estructura modular</li>
+  <li><span class="ok">Listo</span> Mensajes públicos</li>
+  <li><span class="ok">Listo</span> Usuario, contenido, fecha y hora en cada mensaje</li>
+  <li><span class="ok">Listo</span> Cifrado de la comunicación con criptografía asimétrica</li>
+  <li><span class="ok">Listo</span> Nombre de usuario único (<a href="#s1">sección 1</a>)</li>
+  <li><span class="ok">Listo</span> Autenticación (login y registro) (<a href="#s1">sección 1</a>)</li>
+  <li><span class="ok">Listo</span> Contraseñas hasheadas con sal, sin base de datos (<a href="#s1">sección 1</a>)</li>
+  <li><span class="ok">Listo</span> Validación y sanitización (<a href="#s2">sección 2</a>)</li>
+  <li><span class="parcial">Parcial</span> Mensajes privados: falta que el remitente vea su mensaje y el aviso si el destinatario no existe (<a href="#s4">sección 4</a>).</li>
+  <li><span class="parcial">Parcial</span> Máximo 5 conexiones: falta el Lock en <code>self.usuarios</code> y que el sexto cliente termine inmediatamente (<a href="#s4">sección 4</a>).</li>
+  <li><span class="falta">Falta</span> Bitácora (logs) (<a href="#s3">sección 3</a>)</li>
+  <li><span class="falta">Falta</span> Documentación formal y entrega (<a href="#s5">sección 5</a>)</li>
+</ul>
+
+<!-- ===================================================== -->
+<h2 id="falta">4. Secciones del proyecto</h2>
+
+<p>Las secciones 1 y 2 ya están implementadas y probadas. Las secciones 3 y 4 son cortas y pueden tomarse juntas o por separado siguiendo los marcadores dejados en el código.</p>
+
+<div class="card card-done" id="s1">
+  <h3><span class="ok">[COMPLETADA]</span> Sección 1 — Autenticación y contraseñas</h3>
+  <p>Implementado el inicio de sesión y registro con credenciales almacenadas mediante hash SHA-256 con sal en <code>usuarios.json</code>.</p>
+
+  <h4>Qué se implementó</h4>
+  <ul>
+    <li>Módulo <code>Autenticacion.py</code> con:
+      <ul>
+        <li><code>registrar_usuario(nombre, contrasena)</code>: genera 16 bytes aleatorios de sal (<code>os.urandom(16)</code>), calcula <code>SHA-256(sal + contraseña)</code> y guarda en <code>usuarios.json</code> protegido con un <code>threading.Lock</code>.</li>
+        <li><code>verificar_credenciales(nombre, contrasena)</code>: recalcula el hash con la sal almacenada y compara usando <code>hmac.compare_digest</code>.</li>
+      </ul>
+    </li>
+    <li>Flujo cifrado en <code>ClienteTCP.py</code> y <code>ServidorTCP.py</code> con menú (Registrarse / Iniciar sesión / Salir), mensajes de error genéricos que no revelan información interna y bloqueo si el usuario ya tiene sesión activa.</li>
+  </ul>
+
+  <h4>Archivos tocados</h4>
+  <p><code>Autenticacion.py</code> (nuevo), <code>ServidorTCP.py</code> y <code>ClienteTCP.py</code>.</p>
+
+  <h4>Para la exposición</h4>
+  <p>Diferencia entre hash y cifrado, para qué sirve la sal (evitar tablas arcoíris y hashes iguales para contraseñas iguales), por qué se usa <code>compare_digest</code> y por qué SHA-256 en lugar de MD5 o SHA-1.</p>
+</div>
+
+<div class="card card-done" id="s2">
+  <h3><span class="ok">[COMPLETADA]</span> Sección 2 — Validación y sanitización</h3>
+  <p>Implementada la validación por lista blanca y la eliminación de caracteres de control antes de procesar cualquier dato.</p>
+
+  <h4>Qué se implementó</h4>
+  <ul>
+    <li>Módulo <code>Validacion.py</code> con:
+      <ul>
+        <li><code>validar_usuario(nombre)</code>: lista blanca <code>^[a-zA-Z0-9_]{3,15}$</code> (sin espacios ni símbolos).</li>
+        <li><code>validar_contrasena(contrasena)</code>: entre 8 y 64 caracteres, sin espacios ni caracteres de control.</li>
+        <li><code>validar_mensaje(texto)</code>: no vacío y máximo 200 bytes en UTF-8 para no exceder la capacidad del bloque RSA-4096 OAEP (446 bytes).</li>
+        <li><code>sanitizar(texto)</code>: elimina caracteres de control ASCII (<code>0x00-0x1F</code> y <code>0x7F</code>, incluyendo <code>\n</code>, <code>\r</code> y <code>ESC</code>) y recorta espacios laterales.</li>
+      </ul>
+    </li>
+    <li>Integrado tanto en <code>ClienteTCP.py</code> (antes de cifrar y enviar) como en <code>ServidorTCP.py</code> (al recibir solicitudes de registro, login y mensajes públicos/privados).</li>
+  </ul>
+
+  <h4>Archivos tocados</h4>
+  <p><code>Validacion.py</code> (nuevo), <code>ServidorTCP.py</code> y <code>ClienteTCP.py</code>.</p>
+
+  <h4>Para la exposición</h4>
+  <p>Lista blanca contra lista negra, por qué la validación en el servidor es obligatoria aunque el cliente ya valide, y cómo los caracteres de control pueden usarse para inyección en terminal o en logs.</p>
+</div>
+
+<div class="card" id="s3">
+  <h3>Sección 3 — Bitácora (logs)</h3>
+  <p>El enunciado pide registrar los eventos relevantes en un archivo de bitácora usando el módulo <code>logging</code> (evidencia de no repudio: quién hizo qué, cuándo y desde dónde).</p>
+
+  <h4>Qué hay que hacer</h4>
+  <ul>
+    <li>Crear el módulo <code>Bitacora.py</code> con <code>configurar_bitacora()</code> que escriba en <code>bitacora.log</code> con formato: <code>fecha y hora | nivel | evento | usuario | IP</code>.</li>
+    <li>Registrar eventos:
+      <ul>
+        <li><strong>INFO:</strong> inicio y cierre del servidor, conexión entrante, registro aceptado, login correcto, mensaje público (quién lo mandó), mensaje privado (quién a quién) y desconexión.</li>
+        <li><strong>WARNING:</strong> rechazo por límite de 5, registro rechazado, login fallido, sesión duplicada y entrada rechazada por validación.</li>
+        <li><strong>ERROR:</strong> excepciones en el servidor.</li>
+      </ul>
+    </li>
+    <li><strong>Nunca</strong> registrar contraseñas ni el contenido de los mensajes.</li>
+    <li>Usar la función <code>sanitizar</code> de <code>Validacion.py</code> antes de escribir nombres en la bitácora para evitar inyección de saltos de línea.</li>
+    <li>En <code>ServidorTCP.py</code> ya están marcados los comentarios <code># [SECCIÓN 3 - BITÁCORA]</code> donde deben ir las llamadas en autenticación y validación.</li>
+  </ul>
+
+  <h4>Archivos</h4>
+  <p><code>Bitacora.py</code> (nuevo), <code>Server.py</code> y <code>ServidorTCP.py</code>.</p>
+  <p class="nota">El <code>.gitignore</code> ignora los archivos <code>.log</code> y <code>usuarios.json</code>, así que no se suben al repositorio.</p>
+
+  <h4>Terminada cuando</h4>
+  <p>Después de una prueba completa, <code>bitacora.log</code> muestra cada evento con fecha, usuario e IP, sin contraseñas ni contenido de mensajes.</p>
+
+  <h4>Para la exposición</h4>
+  <p>Qué es el no repudio, por qué se eligieron esos eventos, por qué no se guardan contraseñas ni contenidos, y qué es la inyección en logs.</p>
+</div>
+
+<div class="card" id="s4">
+  <h3>Sección 4 — Límite de 5 con Lock y mensajes privados</h3>
+  <p>Completar el control de concurrencia en la lista de usuarios conectados y los detalles pendientes de los mensajes privados.</p>
+
+  <h4>Qué hay que hacer</h4>
+  <ul>
+    <li><strong>Lock en <code>self.usuarios</code>:</strong>
+      <ul>
+        <li>Agregar un <code>threading.Lock()</code> en <code>ServidorTCP.__init__</code>.</li>
+        <li>Usarlo al revisar el límite de 5 al conectar, justo antes de agregar al usuario en el login (ya está marcado con <code># [SECCIÓN 4 - LOCK]</code> en <code>ServidorTCP.py</code>), al recorrer <code>self.usuarios</code> en <code>publico</code> / <code>enviar_privado</code> y al eliminar en <code>desconectar_usuario</code>.</li>
+      </ul>
+    </li>
+    <li><strong>Sexto cliente:</strong> Cuando hay 5 usuarios conectados y entra un sexto, el servidor envía <code>"Servidor lleno (máximo 5 usuarios)."</code>. En <code>ClienteTCP.py</code> (donde está el comentario <code># [SECCIÓN 4]</code> antes del menú de autenticación), verificar si el servidor cerró o envió ese aviso para terminar el programa sin mostrar el menú.</li>
+    <li><strong>Mensajes privados (<code>enviar_privado</code> en <code>ServidorTCP.py</code>):</strong>
+      <ul>
+        <li>Enviar también al remitente una copia de su mensaje privado con fecha y hora.</li>
+        <li>Si el destinatario no está conectado, enviar un aviso al remitente (por ejemplo, <code>"ERROR: El usuario destinatario no está conectado."</code>).</li>
+      </ul>
+    </li>
+  </ul>
+
+  <h4>Archivos</h4>
+  <ul>
+    <li><code>ServidorTCP.py</code>: <code>__init__</code>, <code>registrar_cliente</code>, <code>desconectar_usuario</code>, <code>publico</code> y <code>enviar_privado</code>.</li>
+    <li><code>ClienteTCP.py</code>: justo después del intercambio de llaves.</li>
+  </ul>
+
+  <h4>Terminada cuando</h4>
+  <ul>
+    <li>Con 5 conectados, el sexto recibe el aviso y su programa termina.</li>
+    <li>Un privado aparece en el remitente y en el destinatario, y en nadie más.</li>
+    <li>Un privado a un usuario que no existe da aviso al remitente.</li>
+  </ul>
+
+  <h4>Para la exposición</h4>
+  <p>Por qué se usan hilos, qué es una condición de carrera y cómo la evita el Lock.</p>
+</div>
+
+<div class="card" id="s5">
+  <h3>Sección 5 — Documento formal, pruebas y entrega</h3>
+  <p>El entregable es un <code>.zip</code> con el código y su documentación formal, subido a la carpeta de Drive, y una exposición con preguntas.</p>
+
+  <h4>Qué hay que hacer</h4>
+  <ul>
+    <li>El documento va en el <strong>Formato Oficial</strong> de la materia:
+      <ul>
+        <li>Texto en Tahoma 12, justificado.</li>
+        <li>Títulos y subtítulos en 14 negrita.</li>
+        <li>Márgenes de 2.5 cm arriba y abajo, y 3 cm a los lados.</li>
+        <li>Encabezado con nombre completo y título.</li>
+        <li>Pie de página con materia, hora y número de página.</li>
+        <li>Bibliografía en APA.</li>
+      </ul>
+    </li>
+    <li>Contenido:
+      <ol>
+        <li>Introducción y objetivo.</li>
+        <li>Requisitos e instalación: versión de Python, librería cryptography y cómo correr el servidor y el cliente.</li>
+        <li>Estructura de módulos: qué hace cada archivo.</li>
+        <li>Funcionamiento y comandos.</li>
+        <li>Un apartado por cada requisito de seguridad: autenticación, cifrado, bitácora, validación y contraseñas.</li>
+        <li>Pruebas con capturas.</li>
+        <li>Conclusiones.</li>
+        <li>Referencias en APA.</li>
+      </ol>
+    </li>
+    <li>Probar cada requisito, tomar capturas de pantalla y armar el <code>.zip</code> con los archivos <code>.py</code> y el documento (sin <code>__pycache__</code>, <code>usuarios.json</code> ni <code>bitacora.log</code>).</li>
+  </ul>
+
+  <h4>Terminada cuando</h4>
+  <p>El zip con el código y el documento está en Drive, con las pruebas de cada sección documentadas con capturas.</p>
+</div>
+
+</main>
+</body>
+</html>
