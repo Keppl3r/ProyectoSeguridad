@@ -75,12 +75,17 @@ class ServidorTCP:
         self.bitacora.info(f"Conexión entrante | - | {ip}")
 
         #intercambio de llaves
-        enviar_bytes(conexion, llave_a_bytes(self.llave_publica))
-        datos = recibir_bytes(conexion)
-        if datos is None:
+        try:
+            enviar_bytes(conexion, llave_a_bytes(self.llave_publica))
+            datos = recibir_bytes(conexion)
+            if datos is None:
+                conexion.close()
+                return
+            llave_cliente = bytes_a_llave(datos)
+        except Exception:
+            self.bitacora.error(f"Llave pública inválida | - | {ip}")
             conexion.close()
             return
-        llave_cliente = bytes_a_llave(datos)
 
         # validar maximo 5 conectados al entrar
         with self.lock:
@@ -95,7 +100,13 @@ class ServidorTCP:
         # Autenticación y Validación 
         nombre = None
         while True:
-            solicitud = recibir_cifrado(conexion, self.llave_privada)
+            try:
+                solicitud = recibir_cifrado(conexion, self.llave_privada)
+            except Exception:
+                self.bitacora.error(f"No se pudo descifrar la solicitud | - | {ip}")
+                conexion.close()
+                return
+
             if not solicitud:
                 conexion.close()
                 return
